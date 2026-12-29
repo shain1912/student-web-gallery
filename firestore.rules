@@ -1,0 +1,160 @@
+rules_version = '2';
+service cloud.firestore {
+  match /databases/{database}/documents {
+
+    // ===============================================================
+    // Assumed Data Model
+    // ===============================================================
+    //
+    // Public student website exhibition/showcase ("로그인 없이 업로드").
+    // Both the web UI and students' AI agents (via Firestore REST API v1
+    // described in /llms.txt) submit directly without authentication.
+    //
+    // Collection: websites
+    // Document ID: auto-generated or client-specified {websiteId}
+    // Fields:
+    //   - title: string (required, 1..80 chars) - Project title
+    //   - author: string (required, 1..50 chars) - Student / team display name
+    //   - url: string (required, 8..300 chars, http/https) - Live site URL
+    //   - description: string (required, 1..500 chars) - Project description
+    //   - category: string (required, enum) - One of:
+    //       '게임', '유틸리티', '포트폴리오', '교육', 'AI/챗봇', '디자인/아트', '기타'
+    //   - likes: int (required, must be 0 on create; +1 only on update)
+    //   - createdAt: timestamp (required, immutable after create)
+    //   - githubUrl: string (optional, empty or <=300 chars, http/https)
+    //   - thumbnailUrl: string (optional, empty or <=500 chars, http/https)
+    //   - tags: list (optional, max 8 items)
+    //   - submittedByAgent: bool (optional)
+    //
+    // ===============================================================
+
+    // ===============================================================
+    // Helper Functions
+    // ===============================================================
+
+    function hasRequiredFields(data, fields) {
+      return data.keys().hasAll(fields);
+    }
+
+    function hasOnlyAllowedFields(data, fields) {
+      return data.keys().hasOnly(fields);
+    }
+
+    function isValidString(val, minLen, maxLen) {
+      return val is string && val.size() >= minLen && val.size() <= maxLen;
+    }
+
+    function isValidHttpUrl(val, minLen, maxLen) {
+      return isValidString(val, minLen, maxLen) &&
+             val.matches('^https?://.+');
+    }
+
+    function isValidOptionalHttpUrl(data, field, maxLen) {
+      return !(field in data) ||
+             (data[field] is string &&
+              (data[field].size() == 0 ||
+               (data[field].size() <= maxLen &&
+                data[field].matches('^https?://.+'))));
+    }
+
+    function isValidOptionalList(data, field, maxSize) {
+      return !(field in data) ||
+             (data[field] is list && data[field].size() <= maxSize);
+    }
+
+    function isValidOptionalBool(data, field) {
+      return !(field in data) || data[field] is bool;
+    }
+
+    function isValidCategory(category) {
+      return category is string &&
+             category in [
+               '게임',
+               '유틸리티',
+               '포트폴리오',
+               '교육',
+               'AI/챗봇',
+               '디자인/아트',
+               '기타'
+             ];
+    }
+
+    // ===============================================================
+    // Domain Validators
+    // ===============================================================
+
+    function isValidWebsiteCreate(data) {
+      let requiredFields = [
+        'title',
+        'author',
+        'url',
+        'description',
+        'category',
+        'likes',
+        'createdAt'
+      ];
+      let allowedFields = [
+        'title',
+        'author',
+        'url',
+        'description',
+        'category',
+        'likes',
+        'createdAt',
+        'githubUrl',
+        'thumbnailUrl',
+        'tags',
+        'submittedByAgent'
+      ];
+
+      return hasRequiredFields(data, requiredFields) &&
+             hasOnlyAllowedFields(data, allowedFields) &&
+             isValidString(data.title, 1, 80) &&
+             isValidString(data.author, 1, 50) &&
+             isValidHttpUrl(data.url, 8, 300) &&
+             isValidString(data.description, 1, 500) &&
+             isValidCategory(data.category) &&
+             data.likes is int &&
+             data.likes == 0 &&
+             data.createdAt is timestamp &&
+             isValidOptionalHttpUrl(data, 'githubUrl', 300) &&
+             isValidOptionalHttpUrl(data, 'thumbnailUrl', 500) &&
+             isValidOptionalList(data, 'tags', 8) &&
+             isValidOptionalBool(data, 'submittedByAgent');
+    }
+
+    function isValidWebsiteLikeUpdate(newData, oldData) {
+      return newData.diff(oldData).affectedKeys().hasOnly(['likes']) &&
+             oldData.likes is int &&
+             newData.likes is int &&
+             newData.likes == oldData.likes + 1;
+    }
+
+    // ===============================================================
+    // Collection Rules
+    // ===============================================================
+
+    match /websites/{websiteId} {
+      // Public exhibition gallery: no login required to browse.
+      allow read: if true;
+
+      // Intentionally unauthenticated create for students and their AI agents
+      // (Firestore REST API v1 via /llms.txt). Enforces strict schema, type,
+      // length, enum, and URL constraints.
+      allow create: if isValidWebsiteCreate(request.resource.data);
+
+      // Intentionally unauthenticated update strictly limited to +1 cheer/like
+      // increments. All other fields (metadata, URL, createdAt, etc.) are
+      // immutable.
+      allow update: if isValidWebsiteLikeUpdate(request.resource.data, resource.data);
+
+      // Deletions are restricted to admins via Firebase Console / Admin SDK.
+      allow delete: if false;
+    }
+
+    // Default deny all other paths.
+    match /{document=**} {
+      allow read, write: if false;
+    }
+  }
+}
