@@ -169,6 +169,11 @@
         </div>
 
         <div class="form-row">
+          <label for="fieldDemoVideoUrl">데모 영상 주소 (선택 · mp4/webm/gif/YouTube)</label>
+          <input id="fieldDemoVideoUrl" name="demoVideoUrl" type="url" maxlength="500" placeholder="https://raw.githubusercontent.com/.../demo/demo.webm" />
+        </div>
+
+        <div class="form-row">
           <label for="fieldTags">태그 (선택, 쉼표로 구분 · 최대 8개)</label>
           <input id="fieldTags" name="tags" type="text" placeholder="예: HTML, 게임, 반응형, AI" />
         </div>
@@ -213,11 +218,11 @@
         </div>
 
         <div class="guide-block">
-          <div class="guide-label"><span>3. 동작 방식</span></div>
+          <div class="guide-label"><span>3. 동작 방식 (그릴미 인터뷰 + 데모 영상)</span></div>
           <ul class="guide-list">
-            <li>로그인이나 API 키 없이 Firestore REST API로 직접 등록됩니다.</li>
-            <li>카테고리, URL 형식, 글자 수 제한 등 모든 규칙이 <code>llms.txt</code>에 정리되어 있습니다.</li>
-            <li>에이전트가 등록을 마치면 <strong>AI 등록</strong> 배지와 함께 전시관에 바로 표시됩니다.</li>
+            <li>에이전트가 등록 전에 <strong>웹사이트 주소 · GitHub 주소 · 제작자 이름</strong> 등을 먼저 질문해서 확정합니다.</li>
+            <li>핵심 기능을 직접 사용하는 <strong>10~20초 데모 영상</strong>을 촬영해 GitHub 저장소에 올린 뒤 함께 등록합니다.</li>
+            <li>로그인이나 API 키 없이 Firestore REST API로 등록되며, <strong>AI 등록</strong> 배지와 <strong>영상</strong> 버튼이 자동으로 표시됩니다.</li>
           </ul>
         </div>
       </div>
@@ -237,7 +242,11 @@
           <p id="previewSubtitle" class="modal-subtitle"></p>
         </div>
         <div class="preview-controls">
-          <div class="viewport-toggle" role="group" aria-label="화면 크기">
+          <div class="viewport-toggle" role="group" aria-label="보기 모드">
+            <button type="button" class="toggle-btn active" data-viewmode="site" id="modeSiteBtn">웹사이트</button>
+            <button type="button" class="toggle-btn hidden" data-viewmode="video" id="modeVideoBtn">🎬 데모 영상</button>
+          </div>
+          <div class="viewport-toggle" id="viewportToggleGroup" role="group" aria-label="화면 크기">
             <button type="button" class="toggle-btn active" data-viewport="desktop">데스크톱</button>
             <button type="button" class="toggle-btn" data-viewport="mobile">모바일</button>
           </div>
@@ -252,6 +261,7 @@
           sandbox="allow-scripts allow-same-origin allow-forms allow-popups"
           referrerpolicy="no-referrer"
         ></iframe>
+        <div id="previewVideoContainer" class="video-stage hidden"></div>
       </div>
       <div class="preview-tip">
         보안 설정(<code>X-Frame-Options</code>) 때문에 일부 사이트는 미리보기 화면이 비어 보일 수 있습니다. 그럴 때는 우측 상단 <strong>새 탭 열기 ↗</strong>를 이용해 주세요.

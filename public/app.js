@@ -63,7 +63,11 @@ const previewTitle = document.getElementById("previewTitle");
 const previewSubtitle = document.getElementById("previewSubtitle");
 const previewOpenLink = document.getElementById("previewOpenLink");
 const previewIframe = document.getElementById("previewIframe");
+const previewVideoContainer = document.getElementById("previewVideoContainer");
 const previewStage = document.getElementById("previewStage");
+const modeSiteBtn = document.getElementById("modeSiteBtn");
+const modeVideoBtn = document.getElementById("modeVideoBtn");
+const viewportToggleGroup = document.getElementById("viewportToggleGroup");
 
 const toastEl = document.getElementById("toast");
 
@@ -73,6 +77,7 @@ let selectedCategory = "전체";
 let searchQuery = "";
 let sortBy = "newest";
 let toastTimer = null;
+let currentPreviewItem = null;
 
 function getLikedSet() {
   try {
@@ -107,7 +112,7 @@ function getLlmsUrl() {
 }
 
 function getAgentPrompt() {
-  return `${getLlmsUrl()} 문서를 읽고, 방금 만든 내 웹사이트를 전시 사이트에 등록해줘.\n- 작품 제목: (여기에 제목)\n- 제작자/팀명: (여기에 이름)\n- 배포된 웹사이트 주소: (https://...)\n- 한 줄 설명: (여기에 설명)\n- 카테고리: 게임 / 유틸리티 / 포트폴리오 / 교육 / AI/챗봇 / 디자인/아트 / 기타`;
+  return `${getLlmsUrl()} 문서를 읽고 내 웹사이트를 전시 사이트에 등록해줘.\n\n1. 바로 올리지 말고 먼저 나한테 그릴미(질문) 방식으로 페이지 주소(url), GitHub 저장소 주소(githubUrl), 만든 사람/팀명(author), 제목, 설명, 카테고리를 물어봐서 확정해줘.\n2. 확정되면 내 웹사이트 핵심 기능을 직접 사용하는 10~20초 데모 영상을 찍어(Playwright 등) GitHub 저장소 demo/ 폴더에 올리고, 그 URL을 demoVideoUrl로 넣어줘.\n3. 마지막으로 정리해서 확인받은 뒤 전시관에 등록해줘.`;
 }
 
 function openModal(modal) {
@@ -119,6 +124,8 @@ function closeModal(modal) {
   modal.classList.add("hidden");
   if (modal === previewModal) {
     previewIframe.src = "about:blank";
+    previewVideoContainer.innerHTML = "";
+    currentPreviewItem = null;
   }
   const anyOpen = [uploadModal, agentHelpModal, previewModal].some(
     (m) => !m.classList.contains("hidden")
@@ -245,9 +252,17 @@ function buildCard(item, likedSet) {
 
   const badges = document.createElement("div");
   badges.className = "card-badges";
+  const rightBadges = [
+    item.demoVideoUrl && isValidHttpUrl(item.demoVideoUrl)
+      ? '<span class="badge badge-video">🎬 영상</span>'
+      : "",
+    item.submittedByAgent ? '<span class="badge badge-agent">🤖 AI 등록</span>' : "",
+  ]
+    .filter(Boolean)
+    .join("");
   badges.innerHTML = `
     <span class="badge">${escapeHtml(item.category || "기타")}</span>
-    ${item.submittedByAgent ? '<span class="badge badge-agent">🤖 AI 등록</span>' : ""}
+    <span style="display:inline-flex;gap:5px;">${rightBadges}</span>
   `;
   thumb.appendChild(badges);
   card.appendChild(thumb);
@@ -300,11 +315,20 @@ function buildCard(item, likedSet) {
     links.appendChild(ghLink);
   }
 
+  if (item.demoVideoUrl && isValidHttpUrl(item.demoVideoUrl)) {
+    const videoBtn = document.createElement("button");
+    videoBtn.type = "button";
+    videoBtn.className = "card-action-btn";
+    videoBtn.textContent = "🎬 영상";
+    videoBtn.addEventListener("click", () => openPreview(item, "video"));
+    links.appendChild(videoBtn);
+  }
+
   const previewBtn = document.createElement("button");
   previewBtn.type = "button";
   previewBtn.className = "card-action-btn";
   previewBtn.textContent = "미리보기";
-  previewBtn.addEventListener("click", () => openPreview(item));
+  previewBtn.addEventListener("click", () => openPreview(item, "site"));
   links.appendChild(previewBtn);
 
   const openLink = document.createElement("a");
@@ -348,15 +372,105 @@ function renderGallery() {
   galleryGrid.appendChild(frag);
 }
 
-function openPreview(item) {
+function getYouTubeEmbedUrl(urlStr) {
+  try {
+    const u = new URL(urlStr);
+    if (u.hostname.includes("youtu.be")) {
+      const id = u.pathname.replace("/", "");
+      return id ? `https://www.youtube.com/embed/${encodeURIComponent(id)}` : null;
+    }
+    if (u.hostname.includes("youtube.com")) {
+      const id = u.searchParams.get("v");
+      if (id) return `https://www.youtube.com/embed/${encodeURIComponent(id)}`;
+      const parts = u.pathname.split("/").filter(Boolean);
+      const embedIdx = parts.indexOf("embed");
+      if (embedIdx !== -1 && parts[embedIdx + 1]) {
+        return `https://www.youtube.com/embed/${encodeURIComponent(parts[embedIdx + 1])}`;
+      }
+      const shortsIdx = parts.indexOf("shorts");
+      if (shortsIdx !== -1 && parts[shortsIdx + 1]) {
+        return `https://www.youtube.com/embed/${encodeURIComponent(parts[shortsIdx + 1])}`;
+      }
+    }
+  } catch {
+    return null;
+  }
+  return null;
+}
+
+function renderDemoVideo(videoUrl) {
+  previewVideoContainer.innerHTML = "";
+  if (!isValidHttpUrl(videoUrl)) return;
+
+  const cleanPath = videoUrl.split("?")[0].split("#")[0].toLowerCase();
+  const ytEmbed = getYouTubeEmbedUrl(videoUrl);
+
+  if (ytEmbed) {
+    const iframe = document.createElement("iframe");
+    iframe.src = ytEmbed;
+    iframe.title = "데모 영상";
+    iframe.allow = "accelerometer; autoplay; clipboard-write; encrypted-media; gyroscope; picture-in-picture";
+    iframe.allowFullscreen = true;
+    previewVideoContainer.appendChild(iframe);
+  } else if (/\.(mp4|webm|mov|ogg)$/.test(cleanPath)) {
+    const video = document.createElement("video");
+    video.src = videoUrl;
+    video.controls = true;
+    video.autoplay = true;
+    video.muted = true;
+    video.playsInline = true;
+    video.preload = "metadata";
+    previewVideoContainer.appendChild(video);
+  } else if (/\.(gif|webp)$/.test(cleanPath)) {
+    const img = document.createElement("img");
+    img.src = videoUrl;
+    img.alt = "작품 데모 GIF";
+    previewVideoContainer.appendChild(img);
+  } else {
+    const wrap = document.createElement("div");
+    wrap.className = "video-fallback";
+    wrap.innerHTML = `
+      <p>이 영상 링크는 새 탭에서 바로 시청할 수 있습니다.</p>
+      <a class="btn btn-primary" href="${escapeHtml(videoUrl)}" target="_blank" rel="noopener noreferrer">데모 영상 열기 ↗</a>
+    `;
+    previewVideoContainer.appendChild(wrap);
+  }
+}
+
+function setPreviewMode(mode) {
+  if (!currentPreviewItem) return;
+  const isVideo = mode === "video" && isValidHttpUrl(currentPreviewItem.demoVideoUrl || "");
+  modeSiteBtn.classList.toggle("active", !isVideo);
+  modeVideoBtn.classList.toggle("active", isVideo);
+  viewportToggleGroup.classList.toggle("hidden", isVideo);
+  previewStage.classList.toggle("mobile", !isVideo && document.querySelector("[data-viewport='mobile']")?.classList.contains("active"));
+
+  if (isVideo) {
+    previewIframe.classList.add("hidden");
+    previewIframe.src = "about:blank";
+    previewVideoContainer.classList.remove("hidden");
+    previewOpenLink.href = currentPreviewItem.demoVideoUrl;
+    renderDemoVideo(currentPreviewItem.demoVideoUrl);
+  } else {
+    previewVideoContainer.classList.add("hidden");
+    previewVideoContainer.innerHTML = "";
+    previewIframe.classList.remove("hidden");
+    previewOpenLink.href = isValidHttpUrl(currentPreviewItem.url) ? currentPreviewItem.url : "#";
+    previewIframe.src = isValidHttpUrl(currentPreviewItem.url) ? currentPreviewItem.url : "about:blank";
+  }
+}
+
+function openPreview(item, initialMode = "site") {
+  currentPreviewItem = item;
   previewTitle.textContent = item.title || "작품 미리보기";
   previewSubtitle.textContent = `${item.author || ""} · ${getHostname(item.url)}`;
-  previewOpenLink.href = isValidHttpUrl(item.url) ? item.url : "#";
-  previewIframe.src = isValidHttpUrl(item.url) ? item.url : "about:blank";
+  const hasVideo = Boolean(item.demoVideoUrl && isValidHttpUrl(item.demoVideoUrl));
+  modeVideoBtn.classList.toggle("hidden", !hasVideo);
   previewStage.classList.remove("mobile");
-  document.querySelectorAll(".toggle-btn").forEach((btn) => {
+  document.querySelectorAll("[data-viewport]").forEach((btn) => {
     btn.classList.toggle("active", btn.dataset.viewport === "desktop");
   });
+  setPreviewMode(hasVideo && initialMode === "video" ? "video" : "site");
   openModal(previewModal);
 }
 
@@ -464,9 +578,12 @@ document.addEventListener("keydown", (e) => {
   }
 });
 
-document.querySelectorAll(".toggle-btn").forEach((btn) => {
+modeSiteBtn.addEventListener("click", () => setPreviewMode("site"));
+modeVideoBtn.addEventListener("click", () => setPreviewMode("video"));
+
+document.querySelectorAll("[data-viewport]").forEach((btn) => {
   btn.addEventListener("click", () => {
-    document.querySelectorAll(".toggle-btn").forEach((b) => b.classList.remove("active"));
+    document.querySelectorAll("[data-viewport]").forEach((b) => b.classList.remove("active"));
     btn.classList.add("active");
     previewStage.classList.toggle("mobile", btn.dataset.viewport === "mobile");
   });
@@ -498,6 +615,7 @@ uploadForm.addEventListener("submit", async (e) => {
   const description = uploadForm.description.value.trim();
   const githubUrl = uploadForm.githubUrl.value.trim();
   const thumbnailUrl = uploadForm.thumbnailUrl.value.trim();
+  const demoVideoUrl = uploadForm.demoVideoUrl.value.trim();
   const tagsRaw = uploadForm.tags.value.trim();
 
   const tags = tagsRaw
@@ -522,6 +640,9 @@ uploadForm.addEventListener("submit", async (e) => {
   if (thumbnailUrl && (!isValidHttpUrl(thumbnailUrl) || thumbnailUrl.length > 500)) {
     return showFormError("썸네일 주소는 http:// 또는 https://로 시작해야 합니다.");
   }
+  if (demoVideoUrl && (!isValidHttpUrl(demoVideoUrl) || demoVideoUrl.length > 500)) {
+    return showFormError("데모 영상 주소는 http:// 또는 https://로 시작해야 합니다.");
+  }
 
   submitUploadBtn.disabled = true;
   submitUploadBtn.textContent = "등록하는 중...";
@@ -535,6 +656,7 @@ uploadForm.addEventListener("submit", async (e) => {
       description,
       githubUrl,
       thumbnailUrl,
+      demoVideoUrl,
       tags,
       likes: 0,
       submittedByAgent: false,

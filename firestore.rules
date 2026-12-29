@@ -23,6 +23,7 @@ service cloud.firestore {
     //   - createdAt: timestamp (required, immutable after create)
     //   - githubUrl: string (optional, empty or <=300 chars, http/https)
     //   - thumbnailUrl: string (optional, empty or <=500 chars, http/https)
+    //   - demoVideoUrl: string (optional, empty or <=500 chars, http/https) - Demo video URL
     //   - tags: list (optional, max 8 items)
     //   - submittedByAgent: bool (optional)
     //
@@ -103,6 +104,7 @@ service cloud.firestore {
         'createdAt',
         'githubUrl',
         'thumbnailUrl',
+        'demoVideoUrl',
         'tags',
         'submittedByAgent'
       ];
@@ -119,6 +121,7 @@ service cloud.firestore {
              data.createdAt is timestamp &&
              isValidOptionalHttpUrl(data, 'githubUrl', 300) &&
              isValidOptionalHttpUrl(data, 'thumbnailUrl', 500) &&
+             isValidOptionalHttpUrl(data, 'demoVideoUrl', 500) &&
              isValidOptionalList(data, 'tags', 8) &&
              isValidOptionalBool(data, 'submittedByAgent');
     }
