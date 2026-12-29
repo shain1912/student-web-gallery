@@ -1,38 +1,31 @@
-# 우리 반 웹 전시관 (Student Web Gallery)
+# 부산대학교 인공지능 창업 — 로테이션 소개팅 서비스 아카이브
 
-학생들이 만든 웹사이트를 **로그인 없이** 자유롭게 전시하고, AI 에이전트가 [`llms.txt`](public/llms.txt)를 읽고 바로 작품을 등록할 수 있는 전시 사이트입니다.
+부산대학교 인공지능 창업 수업 수강생들이 개발한 **로테이션 소개팅 웹 서비스**를 별도 로그인 없이 등록·열람할 수 있는 아카이브입니다.
 
-## 주요 기능
+## 아카이브 구성
 
-- **로그인 없는 작품 등록**: 웹 UI에서 바로 업로드 가능 (`작품 올리기` 버튼)
-- **AI 에이전트 직접 등록 (`llms.txt`)**: 별도 로그인/API 키 없이 Cloud Firestore REST API v1으로 등록
-- **실시간 전시관**: Firebase Firestore `onSnapshot` 실시간 반영
-- **검색 · 카테고리 필터 · 정렬**: 최신순 / 응원 많은 순 / 제목순
-- **미리보기 모달**: 데스크톱 / 모바일 화면 전환 지원
-- **응원(좋아요) 버튼**: 익명 카운터 증가 (보안 규칙으로 `likes + 1`만 허용)
+- **무로그인 프로젝트 등록**: 웹 화면 우측 상단 `프로젝트 등록`에서 즉시 제출 가능
+- **코딩 에이전트 제출 (`llms.txt`)**:
+  1. **그릴미(Grill-Me) 인터뷰**: 배포 URL, GitHub 저장소 URL, 팀/제작자명, 서비스 소개 및 중점 분야를 먼저 질문해 확정
+  2. **사용 데모 영상 촬영**: 로테이션 소개팅 핵심 흐름(신청·매칭·라운드 타이머·호감 투표 등)을 10~20초 영상으로 녹화 후 GitHub 저장소 `demo/`에 업로드
+  3. **Firestore REST API v1 제출**: 별도 인증 키 없이 즉시 등록
+- **중점 분야 분류**: `종합 플랫폼` / `매칭/알고리즘` / `현장 운영/타이머` / `참가자 신청/프로필` / `피드백/결과 리포트` / `기타`
+- **실시간 미리보기 및 데모 영상 재생**: 데스크톱·모바일 웹 프리뷰 및 `.webm`/`.mp4`/`.gif`/YouTube 인라인 재생 지원
 
-## Firebase 정보
-
-- 프로젝트 ID: `student-web-gallery-2026`
-- 데이터베이스: Cloud Firestore (`(default)`, `asia-northeast3`)
-- 호스팅: Firebase Hosting (`https://student-web-gallery-2026.web.app`)
-
-## 학생들에게 안내할 한 줄 프롬프트
+## 수강생 안내용 에이전트 프롬프트
 
 ```text
-https://student-web-gallery-2026.web.app/llms.txt 문서를 읽고 내 웹사이트를 전시 사이트에 등록해줘.
+https://student-web-gallery-2026.web.app/llms.txt 문서를 읽고, 부산대 인공지능 창업 수업에서 만든 내 로테이션 소개팅 웹 서비스를 아카이브에 등록해줘.
 
-1. 바로 올리지 말고 먼저 나한테 그릴미(질문) 방식으로 페이지 주소(url), GitHub 저장소 주소(githubUrl), 만든 사람/팀명(author), 제목, 설명, 카테고리를 물어봐서 확정해줘.
-2. 확정되면 내 웹사이트 핵심 기능을 직접 사용하는 10~20초 데모 영상을 찍어(Playwright 등) GitHub 저장소 demo/ 폴더에 올리고, 그 URL을 demoVideoUrl로 넣어줘.
-3. 마지막으로 정리해서 확인받은 뒤 전시관에 등록해줘.
+1. 바로 올리지 말고 먼저 그릴미(인터뷰) 방식으로 배포된 페이지 주소(url), GitHub 저장소 주소(githubUrl), 팀명/이름(author), 서비스명(title), 핵심 차별점 설명, 중점 분야(category)를 나한테 질문해서 확정해줘.
+2. 확정되면 로테이션 소개팅 핵심 사용 흐름(신청/프로필, 라운드 매칭·타이머, 호감도 선택 등)을 10~20초 데모 영상으로 직접 녹화해서 GitHub 저장소 demo/ 폴더에 올리고 demoVideoUrl로 연결해줘.
+3. 최종 제출 내용을 한 번 요약해서 확인받은 뒤 등록해줘.
 ```
 
-## 관리자(선생님) 작품 관리
+## 관리 및 배포
 
-부적절하거나 중복된 작품의 수정·삭제는 보안 규칙상 외부에서 차단되어 있습니다.
-[Firebase Console](https://console.firebase.google.com/project/student-web-gallery-2026/firestore) → `websites` 컬렉션에서 직접 관리할 수 있습니다.
-
-## 배포 방법
+- **배포 URL**: https://student-web-gallery-2026.web.app
+- **Firestore 문서 관리(삭제/수정)**: https://console.firebase.google.com/project/student-web-gallery-2026/firestore
 
 ```powershell
 npx -y firebase-tools@latest deploy --project student-web-gallery-2026

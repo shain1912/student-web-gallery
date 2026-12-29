@@ -18,7 +18,7 @@ service cloud.firestore {
     //   - url: string (required, 8..300 chars, http/https) - Live site URL
     //   - description: string (required, 1..500 chars) - Project description
     //   - category: string (required, enum) - One of:
-    //       '게임', '유틸리티', '포트폴리오', '교육', 'AI/챗봇', '디자인/아트', '기타'
+    //       '종합 플랫폼', '매칭/알고리즘', '현장 운영/타이머', '참가자 신청/프로필', '피드백/결과 리포트', '기타'
     //   - likes: int (required, must be 0 on create; +1 only on update)
     //   - createdAt: timestamp (required, immutable after create)
     //   - githubUrl: string (optional, empty or <=300 chars, http/https)
@@ -70,12 +70,11 @@ service cloud.firestore {
     function isValidCategory(category) {
       return category is string &&
              category in [
-               '게임',
-               '유틸리티',
-               '포트폴리오',
-               '교육',
-               'AI/챗봇',
-               '디자인/아트',
+               '종합 플랫폼',
+               '매칭/알고리즘',
+               '현장 운영/타이머',
+               '참가자 신청/프로필',
+               '피드백/결과 리포트',
                '기타'
              ];
     }

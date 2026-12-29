@@ -13,28 +13,16 @@ import { firebaseConfig } from "./firebase-config.js";
 
 const CATEGORIES = [
   "전체",
-  "게임",
-  "유틸리티",
-  "포트폴리오",
-  "교육",
-  "AI/챗봇",
-  "디자인/아트",
+  "종합 플랫폼",
+  "매칭/알고리즘",
+  "현장 운영/타이머",
+  "참가자 신청/프로필",
+  "피드백/결과 리포트",
   "기타",
 ];
 
-const CATEGORY_META = {
-  "게임": { emoji: "🎮", gradient: "linear-gradient(135deg, #6366f1, #ec4899)" },
-  "유틸리티": { emoji: "🛠️", gradient: "linear-gradient(135deg, #0ea5e9, #2563eb)" },
-  "포트폴리오": { emoji: "✨", gradient: "linear-gradient(135deg, #18181b, #52525b)" },
-  "교육": { emoji: "📚", gradient: "linear-gradient(135deg, #10b981, #0d9488)" },
-  "AI/챗봇": { emoji: "🤖", gradient: "linear-gradient(135deg, #7c3aed, #4f46e5)" },
-  "디자인/아트": { emoji: "🎨", gradient: "linear-gradient(135deg, #f59e0b, #ef4444)" },
-  "기타": { emoji: "🌐", gradient: "linear-gradient(135deg, #64748b, #334155)" },
-};
+const LIKED_STORAGE_KEY = "pnu_rotation_archive_liked_ids";
 
-const LIKED_STORAGE_KEY = "student_web_gallery_liked_ids";
-
-// DOM references
 const galleryGrid = document.getElementById("galleryGrid");
 const categoryBar = document.getElementById("categoryBar");
 const searchInput = document.getElementById("searchInput");
@@ -71,7 +59,6 @@ const viewportToggleGroup = document.getElementById("viewportToggleGroup");
 
 const toastEl = document.getElementById("toast");
 
-// State
 let allItems = [];
 let selectedCategory = "전체";
 let searchQuery = "";
@@ -94,7 +81,7 @@ function markLiked(id) {
   try {
     localStorage.setItem(LIKED_STORAGE_KEY, JSON.stringify([...liked]));
   } catch {
-    // ignore storage quota errors
+    // ignore storage errors
   }
 }
 
@@ -104,7 +91,7 @@ function showToast(message) {
   if (toastTimer) clearTimeout(toastTimer);
   toastTimer = setTimeout(() => {
     toastEl.classList.add("hidden");
-  }, 2600);
+  }, 2400);
 }
 
 function getLlmsUrl() {
@@ -112,7 +99,7 @@ function getLlmsUrl() {
 }
 
 function getAgentPrompt() {
-  return `${getLlmsUrl()} 문서를 읽고 내 웹사이트를 전시 사이트에 등록해줘.\n\n1. 바로 올리지 말고 먼저 나한테 그릴미(질문) 방식으로 페이지 주소(url), GitHub 저장소 주소(githubUrl), 만든 사람/팀명(author), 제목, 설명, 카테고리를 물어봐서 확정해줘.\n2. 확정되면 내 웹사이트 핵심 기능을 직접 사용하는 10~20초 데모 영상을 찍어(Playwright 등) GitHub 저장소 demo/ 폴더에 올리고, 그 URL을 demoVideoUrl로 넣어줘.\n3. 마지막으로 정리해서 확인받은 뒤 전시관에 등록해줘.`;
+  return `${getLlmsUrl()} 문서를 읽고, 부산대 인공지능 창업 수업에서 만든 내 로테이션 소개팅 웹 서비스를 아카이브에 등록해줘.\n\n1. 바로 올리지 말고 먼저 그릴미(인터뷰) 방식으로 배포된 페이지 주소(url), GitHub 저장소 주소(githubUrl), 팀명/이름(author), 서비스명(title), 핵심 차별점 설명, 중점 분야(category)를 나한테 질문해서 확정해줘.\n2. 확정되면 로테이션 소개팅 핵심 사용 흐름(신청/프로필, 라운드 매칭·타이머, 호감도 선택 등)을 10~20초 데모 영상으로 직접 녹화해서 GitHub 저장소 demo/ 폴더에 올리고 demoVideoUrl로 연결해줘.\n3. 최종 제출 내용을 한 번 요약해서 확인받은 뒤 등록해줘.`;
 }
 
 function openModal(modal) {
@@ -135,7 +122,9 @@ function closeModal(modal) {
 
 function getHostname(urlStr) {
   try {
-    return new URL(urlStr).hostname.replace(/^www\./, "");
+    const u = new URL(urlStr);
+    const path = u.pathname && u.pathname !== "/" ? u.pathname.replace(/\/$/, "") : "";
+    return u.hostname.replace(/^www\./, "") + path;
   } catch {
     return urlStr;
   }
@@ -156,6 +145,16 @@ function toMillis(createdAt) {
   if (typeof createdAt.seconds === "number") return createdAt.seconds * 1000;
   const parsed = Date.parse(createdAt);
   return Number.isNaN(parsed) ? 0 : parsed;
+}
+
+function formatDate(createdAt) {
+  const ms = toMillis(createdAt);
+  if (!ms) return "";
+  const d = new Date(ms);
+  const yyyy = d.getFullYear();
+  const mm = String(d.getMonth() + 1).padStart(2, "0");
+  const dd = String(d.getDate()).padStart(2, "0");
+  return `${yyyy}.${mm}.${dd}`;
 }
 
 function escapeHtml(str) {
@@ -179,7 +178,7 @@ function renderCategories() {
       cat === "전체"
         ? allItems.length
         : allItems.filter((item) => item.category === cat).length;
-    btn.textContent = count > 0 ? `${cat} ${count}` : cat;
+    btn.textContent = count > 0 ? `${cat} (${count})` : cat;
     btn.addEventListener("click", () => {
       selectedCategory = cat;
       renderCategories();
@@ -214,57 +213,64 @@ function getFilteredItems() {
   });
 }
 
-function createPlaceholder(item) {
-  const meta = CATEGORY_META[item.category] || CATEGORY_META["기타"];
+function createEditorialPlaceholder(item) {
   const wrap = document.createElement("div");
-  wrap.className = "thumb-placeholder";
-  wrap.style.background = meta.gradient;
+  wrap.className = "thumb-editorial";
   wrap.innerHTML = `
-    <span class="thumb-emoji" aria-hidden="true">${meta.emoji}</span>
-    <span class="thumb-domain">${escapeHtml(getHostname(item.url))}</span>
+    <div class="thumb-url-bar">${escapeHtml(getHostname(item.url))}</div>
+    <div class="thumb-editorial-title">${escapeHtml(item.title)}</div>
+    <div class="thumb-editorial-foot">
+      <span>${escapeHtml(item.author)}</span>
+      <span>${escapeHtml(formatDate(item.createdAt))}</span>
+    </div>
   `;
   return wrap;
 }
 
-function buildCard(item, likedSet) {
+function buildCard(item, index, likedSet) {
   const card = document.createElement("article");
   card.className = "card";
 
-  // Thumbnail area
+  const hasVideo = Boolean(item.demoVideoUrl && isValidHttpUrl(item.demoVideoUrl));
+  const numLabel = String(index + 1).padStart(2, "0");
+
+  // Top metadata strip
+  const metaTop = document.createElement("div");
+  metaTop.className = "card-meta-top";
+  const flags = [
+    hasVideo ? '<span class="flag flag-video">DEMO VIDEO</span>' : "",
+    item.submittedByAgent ? '<span class="flag">AGENT</span>' : "",
+  ]
+    .filter(Boolean)
+    .join("");
+  metaTop.innerHTML = `
+    <div class="card-index-cat">
+      <span class="card-num">NO.${numLabel}</span>
+      <span class="card-cat">${escapeHtml(item.category || "기타")}</span>
+    </div>
+    <div class="card-flags">${flags}</div>
+  `;
+  card.appendChild(metaTop);
+
+  // Thumbnail / editorial index cover
   const thumb = document.createElement("div");
   thumb.className = "card-thumb";
-  thumb.title = "클릭해서 미리보기 열기";
-  thumb.addEventListener("click", () => openPreview(item));
+  thumb.title = "미리보기 열기";
+  thumb.addEventListener("click", () => openPreview(item, hasVideo ? "video" : "site"));
 
   if (item.thumbnailUrl && isValidHttpUrl(item.thumbnailUrl)) {
     const img = document.createElement("img");
     img.src = item.thumbnailUrl;
-    img.alt = `${item.title} 미리보기`;
+    img.alt = `${item.title} 대표 화면`;
     img.loading = "lazy";
     img.referrerPolicy = "no-referrer";
     img.addEventListener("error", () => {
-      img.replaceWith(createPlaceholder(item));
+      img.replaceWith(createEditorialPlaceholder(item));
     });
     thumb.appendChild(img);
   } else {
-    thumb.appendChild(createPlaceholder(item));
+    thumb.appendChild(createEditorialPlaceholder(item));
   }
-
-  const badges = document.createElement("div");
-  badges.className = "card-badges";
-  const rightBadges = [
-    item.demoVideoUrl && isValidHttpUrl(item.demoVideoUrl)
-      ? '<span class="badge badge-video">🎬 영상</span>'
-      : "",
-    item.submittedByAgent ? '<span class="badge badge-agent">🤖 AI 등록</span>' : "",
-  ]
-    .filter(Boolean)
-    .join("");
-  badges.innerHTML = `
-    <span class="badge">${escapeHtml(item.category || "기타")}</span>
-    <span style="display:inline-flex;gap:5px;">${rightBadges}</span>
-  `;
-  thumb.appendChild(badges);
   card.appendChild(thumb);
 
   // Body
@@ -282,7 +288,7 @@ function buildCard(item, likedSet) {
     for (const tag of item.tags.slice(0, 8)) {
       const span = document.createElement("span");
       span.className = "tag-pill";
-      span.textContent = `#${tag}`;
+      span.textContent = tag;
       tagList.appendChild(span);
     }
     body.appendChild(tagList);
@@ -298,8 +304,8 @@ function buildCard(item, likedSet) {
   likeBtn.type = "button";
   likeBtn.className = "like-btn" + (isLiked ? " liked" : "");
   likeBtn.disabled = isLiked;
-  likeBtn.setAttribute("aria-label", `${item.title} 응원하기`);
-  likeBtn.innerHTML = `<span>${isLiked ? "♥" : "♡"}</span><span class="like-num">${item.likes || 0}</span>`;
+  likeBtn.setAttribute("aria-label", `${item.title} 추천`);
+  likeBtn.innerHTML = `<span>추천</span><span>${item.likes || 0}</span>`;
   likeBtn.addEventListener("click", () => handleLike(item, likeBtn));
 
   const links = document.createElement("div");
@@ -311,15 +317,15 @@ function buildCard(item, likedSet) {
     ghLink.href = item.githubUrl;
     ghLink.target = "_blank";
     ghLink.rel = "noopener noreferrer";
-    ghLink.textContent = "코드";
+    ghLink.textContent = "GitHub";
     links.appendChild(ghLink);
   }
 
-  if (item.demoVideoUrl && isValidHttpUrl(item.demoVideoUrl)) {
+  if (hasVideo) {
     const videoBtn = document.createElement("button");
     videoBtn.type = "button";
     videoBtn.className = "card-action-btn";
-    videoBtn.textContent = "🎬 영상";
+    videoBtn.textContent = "영상";
     videoBtn.addEventListener("click", () => openPreview(item, "video"));
     links.appendChild(videoBtn);
   }
@@ -354,11 +360,12 @@ function renderGallery() {
   if (items.length === 0) {
     emptyState.classList.remove("hidden");
     if (allItems.length === 0) {
-      emptyTitle.textContent = "아직 전시된 작품이 없어요";
-      emptyDesc.textContent = "첫 번째 웹사이트를 올려서 전시관을 채워보세요!";
+      emptyTitle.textContent = "등록된 프로젝트가 없습니다";
+      emptyDesc.textContent =
+        "웹에서 직접 등록하거나 코딩 에이전트에 llms.txt 프롬프트를 전달해 첫 프로젝트를 제출해 주세요.";
     } else {
-      emptyTitle.textContent = "조건에 맞는 작품이 없어요";
-      emptyDesc.textContent = "검색어나 카테고리 필터를 바꿔보세요.";
+      emptyTitle.textContent = "조건에 일치하는 프로젝트가 없습니다";
+      emptyDesc.textContent = "검색어나 중점 분야 필터를 변경해 보세요.";
     }
     return;
   }
@@ -366,9 +373,9 @@ function renderGallery() {
   emptyState.classList.add("hidden");
   const likedSet = getLikedSet();
   const frag = document.createDocumentFragment();
-  for (const item of items) {
-    frag.appendChild(buildCard(item, likedSet));
-  }
+  items.forEach((item, idx) => {
+    frag.appendChild(buildCard(item, idx, likedSet));
+  });
   galleryGrid.appendChild(frag);
 }
 
@@ -409,7 +416,8 @@ function renderDemoVideo(videoUrl) {
     const iframe = document.createElement("iframe");
     iframe.src = ytEmbed;
     iframe.title = "데모 영상";
-    iframe.allow = "accelerometer; autoplay; clipboard-write; encrypted-media; gyroscope; picture-in-picture";
+    iframe.allow =
+      "accelerometer; autoplay; clipboard-write; encrypted-media; gyroscope; picture-in-picture";
     iframe.allowFullscreen = true;
     previewVideoContainer.appendChild(iframe);
   } else if (/\.(mp4|webm|mov|ogg)$/.test(cleanPath)) {
@@ -424,14 +432,14 @@ function renderDemoVideo(videoUrl) {
   } else if (/\.(gif|webp)$/.test(cleanPath)) {
     const img = document.createElement("img");
     img.src = videoUrl;
-    img.alt = "작품 데모 GIF";
+    img.alt = "데모 화면";
     previewVideoContainer.appendChild(img);
   } else {
     const wrap = document.createElement("div");
     wrap.className = "video-fallback";
     wrap.innerHTML = `
-      <p>이 영상 링크는 새 탭에서 바로 시청할 수 있습니다.</p>
-      <a class="btn btn-primary" href="${escapeHtml(videoUrl)}" target="_blank" rel="noopener noreferrer">데모 영상 열기 ↗</a>
+      <p>외부 플레이어 링크입니다. 새 탭에서 확인해 주세요.</p>
+      <a class="btn btn-solid" href="${escapeHtml(videoUrl)}" target="_blank" rel="noopener noreferrer">데모 영상 열기 ↗</a>
     `;
     previewVideoContainer.appendChild(wrap);
   }
@@ -443,7 +451,10 @@ function setPreviewMode(mode) {
   modeSiteBtn.classList.toggle("active", !isVideo);
   modeVideoBtn.classList.toggle("active", isVideo);
   viewportToggleGroup.classList.toggle("hidden", isVideo);
-  previewStage.classList.toggle("mobile", !isVideo && document.querySelector("[data-viewport='mobile']")?.classList.contains("active"));
+  previewStage.classList.toggle(
+    "mobile",
+    !isVideo && document.querySelector("[data-viewport='mobile']")?.classList.contains("active")
+  );
 
   if (isVideo) {
     previewIframe.classList.add("hidden");
@@ -456,14 +467,16 @@ function setPreviewMode(mode) {
     previewVideoContainer.innerHTML = "";
     previewIframe.classList.remove("hidden");
     previewOpenLink.href = isValidHttpUrl(currentPreviewItem.url) ? currentPreviewItem.url : "#";
-    previewIframe.src = isValidHttpUrl(currentPreviewItem.url) ? currentPreviewItem.url : "about:blank";
+    previewIframe.src = isValidHttpUrl(currentPreviewItem.url)
+      ? currentPreviewItem.url
+      : "about:blank";
   }
 }
 
 function openPreview(item, initialMode = "site") {
   currentPreviewItem = item;
-  previewTitle.textContent = item.title || "작품 미리보기";
-  previewSubtitle.textContent = `${item.author || ""} · ${getHostname(item.url)}`;
+  previewTitle.textContent = item.title || "서비스 미리보기";
+  previewSubtitle.textContent = `${item.author || ""} — ${getHostname(item.url)}`;
   const hasVideo = Boolean(item.demoVideoUrl && isValidHttpUrl(item.demoVideoUrl));
   modeVideoBtn.classList.toggle("hidden", !hasVideo);
   previewStage.classList.remove("mobile");
@@ -483,11 +496,11 @@ async function handleLike(item, btn) {
     });
     markLiked(item.id);
     btn.classList.add("liked");
-    showToast("응원을 보냈어요! ♥");
+    showToast("추천이 반영되었습니다.");
   } catch (err) {
     console.error("Like error:", err);
     btn.disabled = false;
-    showToast("응원 반영에 실패했어요. 잠시 후 다시 시도해 주세요.");
+    showToast("추천 처리 중 오류가 발생했습니다.");
   }
 }
 
@@ -496,16 +509,22 @@ async function handleCopy(text, successMsg) {
     await navigator.clipboard.writeText(text);
     showToast(successMsg);
   } catch {
-    showToast("복사에 실패했어요. 직접 선택해서 복사해 주세요.");
+    showToast("클립보드 복사에 실패했습니다.");
   }
 }
 
-// Initialize Firebase
+function openAgentGuide() {
+  const llmsUrl = getLlmsUrl();
+  llmsUrlLink.href = llmsUrl;
+  llmsUrlLink.textContent = llmsUrl;
+  agentPromptText.textContent = getAgentPrompt();
+  openModal(agentHelpModal);
+}
+
 const app = initializeApp(firebaseConfig);
 const db = getFirestore(app);
 const websitesCol = collection(db, "websites");
 
-// Real-time listener
 onSnapshot(
   websitesCol,
   (snapshot) => {
@@ -522,11 +541,10 @@ onSnapshot(
     console.error("Firestore read error:", err);
     loadingState.classList.add("hidden");
     errorState.classList.remove("hidden");
-    errorDesc.textContent = err.message || "Firebase 연결 중 오류가 발생했습니다.";
+    errorDesc.textContent = err.message || "데이터베이스 연결 중 오류가 발생했습니다.";
   }
 );
 
-// Event listeners
 document.getElementById("openUploadBtn").addEventListener("click", () => {
   formError.classList.add("hidden");
   openModal(uploadModal);
@@ -537,24 +555,19 @@ document.getElementById("emptyUploadBtn").addEventListener("click", () => {
   openModal(uploadModal);
 });
 
-document.getElementById("openAgentHelpBtn").addEventListener("click", () => {
-  const llmsUrl = getLlmsUrl();
-  llmsUrlLink.href = llmsUrl;
-  llmsUrlLink.textContent = llmsUrl;
-  agentPromptText.textContent = getAgentPrompt();
-  openModal(agentHelpModal);
-});
+document.getElementById("openAgentHelpBtn").addEventListener("click", openAgentGuide);
+document.getElementById("emptyAgentBtn").addEventListener("click", openAgentGuide);
 
 document.getElementById("quickCopyPromptBtn").addEventListener("click", () => {
-  handleCopy(getAgentPrompt(), "에이전트 등록 프롬프트를 복사했어요!");
+  handleCopy(getAgentPrompt(), "에이전트 제출 프롬프트를 복사했습니다.");
 });
 
 document.getElementById("copyPromptBtn").addEventListener("click", () => {
-  handleCopy(getAgentPrompt(), "프롬프트를 복사했어요!");
+  handleCopy(getAgentPrompt(), "프롬프트를 복사했습니다.");
 });
 
 document.getElementById("copyLlmsUrlBtn").addEventListener("click", () => {
-  handleCopy(getLlmsUrl(), "llms.txt 주소를 복사했어요!");
+  handleCopy(getLlmsUrl(), "llms.txt 주소를 복사했습니다.");
 });
 
 document.querySelectorAll("[data-close]").forEach((btn) => {
@@ -603,7 +616,6 @@ fieldDescription.addEventListener("input", () => {
   descCount.textContent = String(fieldDescription.value.length);
 });
 
-// Upload form submit
 uploadForm.addEventListener("submit", async (e) => {
   e.preventDefault();
   formError.classList.add("hidden");
@@ -623,29 +635,29 @@ uploadForm.addEventListener("submit", async (e) => {
     : [];
 
   if (!title || title.length > 80) {
-    return showFormError("작품 제목을 1~80자 이내로 입력해 주세요.");
+    return showFormError("서비스명을 1~80자 이내로 입력해 주세요.");
   }
   if (!author || author.length > 50) {
-    return showFormError("만든 사람 / 팀명을 1~50자 이내로 입력해 주세요.");
+    return showFormError("제작자 / 팀명을 1~50자 이내로 입력해 주세요.");
   }
   if (!isValidHttpUrl(url) || url.length < 8 || url.length > 300) {
-    return showFormError("웹사이트 주소는 http:// 또는 https://로 시작하는 올바른 URL이어야 합니다.");
+    return showFormError("배포 주소는 http:// 또는 https://로 시작하는 URL이어야 합니다.");
   }
   if (!description || description.length > 500) {
-    return showFormError("작품 설명을 1~500자 이내로 입력해 주세요.");
+    return showFormError("핵심 기능 및 차별점을 1~500자 이내로 입력해 주세요.");
   }
   if (githubUrl && (!isValidHttpUrl(githubUrl) || githubUrl.length > 300)) {
     return showFormError("GitHub 주소는 http:// 또는 https://로 시작해야 합니다.");
   }
   if (thumbnailUrl && (!isValidHttpUrl(thumbnailUrl) || thumbnailUrl.length > 500)) {
-    return showFormError("썸네일 주소는 http:// 또는 https://로 시작해야 합니다.");
+    return showFormError("대표 화면 이미지 주소는 http:// 또는 https://로 시작해야 합니다.");
   }
   if (demoVideoUrl && (!isValidHttpUrl(demoVideoUrl) || demoVideoUrl.length > 500)) {
     return showFormError("데모 영상 주소는 http:// 또는 https://로 시작해야 합니다.");
   }
 
   submitUploadBtn.disabled = true;
-  submitUploadBtn.textContent = "등록하는 중...";
+  submitUploadBtn.textContent = "등록 중...";
 
   try {
     const payload = {
@@ -666,13 +678,13 @@ uploadForm.addEventListener("submit", async (e) => {
     uploadForm.reset();
     descCount.textContent = "0";
     closeModal(uploadModal);
-    showToast("작품이 전시관에 등록되었습니다! 🎉");
+    showToast("프로젝트가 아카이브에 등록되었습니다.");
   } catch (err) {
     console.error("Upload error:", err);
-    showFormError(`등록에 실패했습니다: ${err.message}`);
+    showFormError(`등록 실패: ${err.message}`);
   } finally {
     submitUploadBtn.disabled = false;
-    submitUploadBtn.textContent = "전시관에 등록하기";
+    submitUploadBtn.textContent = "등록";
   }
 });
 
